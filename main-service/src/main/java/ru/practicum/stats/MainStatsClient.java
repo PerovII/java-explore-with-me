@@ -75,4 +75,44 @@ public class MainStatsClient {
         }
         return viewsByUri;
     }
+
+    public Map<Long, Long> getEventViews() {
+        ResponseEntity<Object> response;
+        try {
+            response = statsClient.getStats(STATS_START, LocalDateTime.now().plusSeconds(1), null, true);
+        } catch (RuntimeException exception) {
+            log.warn("Не удалось получить статистику просмотров событий: {}", exception.getMessage());
+            return Map.of();
+        }
+
+        Object body = response.getBody();
+        if (!(body instanceof List<?> stats)) {
+            return Map.of();
+        }
+
+        Map<Long, Long> viewsByEventId = new LinkedHashMap<>();
+        for (Object item : stats) {
+            if (item instanceof Map<?, ?> stat) {
+                Object uri = stat.get("uri");
+                Object hits = stat.get("hits");
+                Long eventId = uri == null ? null : parseEventId(uri.toString());
+                if (eventId != null && hits instanceof Number number) {
+                    viewsByEventId.put(eventId, number.longValue());
+                }
+            }
+        }
+        return viewsByEventId;
+    }
+
+    private Long parseEventId(String uri) {
+        String prefix = "/events/";
+        if (!uri.startsWith(prefix)) {
+            return null;
+        }
+        try {
+            return Long.parseLong(uri.substring(prefix.length()));
+        } catch (NumberFormatException exception) {
+            return null;
+        }
+    }
 }
