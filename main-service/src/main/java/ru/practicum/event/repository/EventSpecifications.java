@@ -5,6 +5,7 @@ import ru.practicum.event.model.Event;
 import ru.practicum.event.model.EventState;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 
 public class EventSpecifications {
@@ -24,6 +25,18 @@ public class EventSpecifications {
         return (root, query, criteriaBuilder) -> categories == null || categories.isEmpty()
                 ? null
                 : root.get("category").get("id").in(categories);
+    }
+
+    public static Specification<Event> hasIds(Collection<Long> ids) {
+        return (root, query, criteriaBuilder) -> ids == null || ids.isEmpty()
+                ? null
+                : root.get("id").in(ids);
+    }
+
+    public static Specification<Event> hasNoIds(Collection<Long> ids) {
+        return (root, query, criteriaBuilder) -> ids == null || ids.isEmpty()
+                ? null
+                : criteriaBuilder.not(root.get("id").in(ids));
     }
 
     public static Specification<Event> hasPaid(Boolean paid) {
