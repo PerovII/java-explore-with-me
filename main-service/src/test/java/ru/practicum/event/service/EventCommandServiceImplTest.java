@@ -7,7 +7,6 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import ru.practicum.category.model.Category;
-import ru.practicum.category.repository.CategoryRepository;
 import ru.practicum.common.DateTimeUtils;
 import ru.practicum.event.dto.AdminEventStateAction;
 import ru.practicum.event.dto.EventFullDto;
@@ -17,39 +16,37 @@ import ru.practicum.event.dto.UpdateEventAdminRequest;
 import ru.practicum.event.model.Event;
 import ru.practicum.event.model.EventState;
 import ru.practicum.event.repository.EventRepository;
-import ru.practicum.exception.ConflictException;
-import ru.practicum.stats.MainStatsClient;
 import ru.practicum.user.model.User;
-import ru.practicum.user.repository.UserRepository;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-class EventServiceImplTest {
+class EventCommandServiceImplTest {
     @Mock
     private EventRepository eventRepository;
 
     @Mock
-    private UserRepository userRepository;
+    private EventLookupService eventLookupService;
 
     @Mock
-    private CategoryRepository categoryRepository;
+    private EventValidator eventValidator;
 
     @Mock
-    private MainStatsClient statsClient;
+    private EventModerationService eventModerationService;
+
+    @Mock
+    private EventViewService eventViewService;
 
     @InjectMocks
-    private EventServiceImpl eventService;
+    private EventCommandServiceImpl eventCommandService;
 
     @Test
     void addEventShouldCreatePendingEvent() {
@@ -69,15 +66,15 @@ class EventServiceImplTest {
         );
         ArgumentCaptor<Event> eventCaptor = ArgumentCaptor.forClass(Event.class);
 
-        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
-        when(categoryRepository.findById(1L)).thenReturn(Optional.of(category));
+        when(eventLookupService.getUser(1L)).thenReturn(user);
+        when(eventLookupService.getCategory(1L)).thenReturn(category);
         when(eventRepository.save(any(Event.class))).thenAnswer(invocation -> {
             Event event = invocation.getArgument(0);
             event.setId(1L);
             return event;
         });
 
-        EventFullDto actual = eventService.addEvent(1L, dto);
+        EventFullDto actual = eventCommandService.addEvent(1L, dto);
 
         verify(eventRepository).save(eventCaptor.capture());
         Event savedEvent = eventCaptor.getValue();
@@ -92,33 +89,18 @@ class EventServiceImplTest {
     }
 
     @Test
-    void updateEventByAdminShouldPublishPendingEvent() {
+    void updateEventByAdminShouldDelegateModeration() {
         Event event = makeEvent();
         UpdateEventAdminRequest request = new UpdateEventAdminRequest();
         request.setStateAction(AdminEventStateAction.PUBLISH_EVENT);
 
-        when(eventRepository.findById(1L)).thenReturn(Optional.of(event));
-        when(statsClient.getViewsByEventIds(java.util.List.of(1L))).thenReturn(Map.of(1L, 5L));
+        when(eventLookupService.getEvent(1L)).thenReturn(event);
+        when(eventViewService.getViewsByEventIds(List.of(1L))).thenReturn(Map.of(1L, 5L));
 
-        EventFullDto actual = eventService.updateEventByAdmin(1L, request);
+        EventFullDto actual = eventCommandService.updateEventByAdmin(1L, request);
 
-        assertAll(
-                () -> assertEquals(EventState.PUBLISHED, event.getState()),
-                () -> assertNotNull(event.getPublishedOn()),
-                () -> assertEquals(5L, actual.getViews())
-        );
-    }
-
-    @Test
-    void updateEventByAdminShouldThrowWhenPublishedEventIsRejected() {
-        Event event = makeEvent();
-        event.setState(EventState.PUBLISHED);
-        UpdateEventAdminRequest request = new UpdateEventAdminRequest();
-        request.setStateAction(AdminEventStateAction.REJECT_EVENT);
-
-        when(eventRepository.findById(1L)).thenReturn(Optional.of(event));
-
-        assertThrows(ConflictException.class, () -> eventService.updateEventByAdmin(1L, request));
+        verify(eventModerationService).applyAdminStateAction(event, AdminEventStateAction.PUBLISH_EVENT);
+        assertEquals(5L, actual.getViews());
     }
 
     private Event makeEvent() {
