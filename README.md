@@ -1,3 +1,5 @@
+## Ссылка на пул-реквест: https://github.com/PerovII/java-explore-with-me/pull/5
+
 # ExploreWithMe
 
 - `main-service` - основной сервис приложения;
