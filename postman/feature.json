@@ -747,6 +747,157 @@
         ],
         "url": "{{baseUrl}}/users/{{authorId}}/comments?from=0&size=10"
       }
+    },
+    {
+      "name": "Получение количества комментариев пользователя",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Количество опубликованных комментариев пользователя возвращается', function () {",
+              "    pm.expect(pm.response.code).to.equal(200);",
+              "    const body = pm.response.json();",
+              "    const authorId = Number(pm.collectionVariables.get('authorId'));",
+              "    const author = body.find(user => user.id === authorId);",
+              "    pm.expect(author).to.exist;",
+              "    pm.expect(author.commentsCount).to.equal(1);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-Setup-Mode",
+            "value": "comment"
+          }
+        ],
+        "url": "{{baseUrl}}/admin/users?ids={{authorId}}&from=0&size=10"
+      }
+    },
+    {
+      "name": "Удаленный комментарий не учитывается у пользователя",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Удалённый комментарий не входит в количество комментариев пользователя', function () {",
+              "    pm.expect(pm.response.code).to.equal(200);",
+              "    const body = pm.response.json();",
+              "    const authorId = Number(pm.collectionVariables.get('authorId'));",
+              "    const author = body.find(user => user.id === authorId);",
+              "    pm.expect(author).to.exist;",
+              "    pm.expect(author.commentsCount).to.equal(0);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-Setup-Mode",
+            "value": "author-deleted"
+          }
+        ],
+        "url": "{{baseUrl}}/admin/users?ids={{authorId}}&from=0&size=10"
+      }
+    },
+    {
+      "name": "Получение количества комментариев в событиях пользователя",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Количество комментариев возвращается в списке событий пользователя', function () {",
+              "    pm.expect(pm.response.code).to.equal(200);",
+              "    const body = pm.response.json();",
+              "    const eventId = Number(pm.collectionVariables.get('eventId'));",
+              "    const event = body.find(item => item.id === eventId);",
+              "    pm.expect(event).to.exist;",
+              "    pm.expect(event.commentsCount).to.equal(1);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-Setup-Mode",
+            "value": "comment"
+          }
+        ],
+        "url": "{{baseUrl}}/users/{{ownerId}}/events?from=0&size=10"
+      }
+    },
+    {
+      "name": "Получение количества комментариев в событии пользователя",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Количество комментариев возвращается в событии пользователя', function () {",
+              "    pm.expect(pm.response.code).to.equal(200);",
+              "    const body = pm.response.json();",
+              "    pm.expect(body.id).to.equal(Number(pm.collectionVariables.get('eventId')));",
+              "    pm.expect(body.commentsCount).to.equal(1);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-Setup-Mode",
+            "value": "comment"
+          }
+        ],
+        "url": "{{baseUrl}}/users/{{ownerId}}/events/{{eventId}}"
+      }
+    },
+    {
+      "name": "Удаленный комментарий не учитывается в событии пользователя",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Удалённый комментарий не входит в количество комментариев события', function () {",
+              "    pm.expect(pm.response.code).to.equal(200);",
+              "    const body = pm.response.json();",
+              "    pm.expect(body.id).to.equal(Number(pm.collectionVariables.get('eventId')));",
+              "    pm.expect(body.commentsCount).to.equal(0);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-Setup-Mode",
+            "value": "owner-deleted"
+          }
+        ],
+        "url": "{{baseUrl}}/users/{{ownerId}}/events/{{eventId}}"
+      }
     }
   ]
 }
