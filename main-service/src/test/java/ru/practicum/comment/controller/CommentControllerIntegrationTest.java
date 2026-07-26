@@ -1,5 +1,6 @@
 package ru.practicum.comment.controller;
 
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -8,21 +9,19 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
 import ru.practicum.category.model.Category;
-import ru.practicum.category.repository.CategoryRepository;
 import ru.practicum.comment.model.Comment;
 import ru.practicum.comment.model.CommentDeletionSource;
 import ru.practicum.comment.model.CommentStatus;
-import ru.practicum.comment.repository.CommentRepository;
-import ru.practicum.compilation.repository.CompilationRepository;
+import ru.practicum.comment.service.CommentCountService;
 import ru.practicum.event.model.Event;
 import ru.practicum.event.model.EventState;
-import ru.practicum.event.repository.EventRepository;
-import ru.practicum.request.repository.ParticipationRequestRepository;
 import ru.practicum.user.model.User;
-import ru.practicum.user.repository.UserRepository;
 
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -35,27 +34,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@Transactional
 class CommentControllerIntegrationTest {
     @Autowired
     private MockMvc mockMvc;
 
     @Autowired
-    private CommentRepository commentRepository;
+    private EntityManager entityManager;
 
     @Autowired
-    private CompilationRepository compilationRepository;
-
-    @Autowired
-    private ParticipationRequestRepository requestRepository;
-
-    @Autowired
-    private EventRepository eventRepository;
-
-    @Autowired
-    private CategoryRepository categoryRepository;
-
-    @Autowired
-    private UserRepository userRepository;
+    private CommentCountService commentCountService;
 
     private User eventOwner;
     private User commentAuthor;
@@ -63,17 +51,17 @@ class CommentControllerIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        commentRepository.deleteAll();
-        compilationRepository.deleteAll();
-        requestRepository.deleteAll();
-        eventRepository.deleteAll();
-        categoryRepository.deleteAll();
-        userRepository.deleteAll();
+        eventOwner = new User(null, "Owner", "owner@mail.ru");
+        commentAuthor = new User(null, "Author", "author@mail.ru");
+        Category category = new Category(null, "Concerts");
 
-        eventOwner = userRepository.save(new User(null, "Owner", "owner@mail.ru"));
-        commentAuthor = userRepository.save(new User(null, "Author", "author@mail.ru"));
-        Category category = categoryRepository.save(new Category(null, "Concerts"));
-        event = eventRepository.save(makePublishedEvent(eventOwner, category));
+        entityManager.persist(eventOwner);
+        entityManager.persist(commentAuthor);
+        entityManager.persist(category);
+
+        event = makePublishedEvent(eventOwner, category);
+        entityManager.persist(event);
+        entityManager.flush();
     }
 
     @Test
@@ -84,8 +72,13 @@ class CommentControllerIntegrationTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.text").value("Первый комментарий"))
                 .andExpect(jsonPath("$.status").value("PUBLISHED"));
+        assertEquals(1L, commentCountService.getPublishedCommentsCount(event.getId()));
+        assertEquals(
+                Map.of(commentAuthor.getId(), 1L),
+                commentCountService.getPublishedCommentsCountByAuthors(List.of(commentAuthor.getId()))
+        );
 
-        Comment comment = commentRepository.findAll().getFirst();
+        Comment comment = findFirstComment();
         mockMvc.perform(patch("/users/{userId}/comments/{commentId}", commentAuthor.getId(), comment.getId())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"text\":\"Обновлённый комментарий\"}"))
@@ -94,6 +87,11 @@ class CommentControllerIntegrationTest {
 
         mockMvc.perform(delete("/users/{userId}/comments/{commentId}", commentAuthor.getId(), comment.getId()))
                 .andExpect(status().isNoContent());
+        assertEquals(0L, commentCountService.getPublishedCommentsCount(event.getId()));
+        assertEquals(
+                Map.of(),
+                commentCountService.getPublishedCommentsCountByAuthors(List.of(commentAuthor.getId()))
+        );
 
         mockMvc.perform(get("/events/{eventId}/comments", event.getId()))
                 .andExpect(status().isOk())
@@ -115,7 +113,7 @@ class CommentControllerIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"text\":\"Комментарий к событию\"}"))
                 .andExpect(status().isCreated());
-        Comment comment = commentRepository.findAll().getFirst();
+        Comment comment = findFirstComment();
 
         mockMvc.perform(delete(
                         "/users/{userId}/events/{eventId}/comments/{commentId}",
@@ -124,7 +122,7 @@ class CommentControllerIntegrationTest {
                         comment.getId()
                 ))
                 .andExpect(status().isNoContent());
-        Comment deletedByOwner = commentRepository.findById(comment.getId()).orElseThrow();
+        Comment deletedByOwner = findComment(comment.getId());
         assertEquals(CommentDeletionSource.EVENT_OWNER, deletedByOwner.getDeletedBy());
 
         mockMvc.perform(get("/admin/comments")
@@ -149,8 +147,22 @@ class CommentControllerIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("PUBLISHED"));
 
-        Comment restored = commentRepository.findById(comment.getId()).orElseThrow();
+        Comment restored = findComment(comment.getId());
         assertEquals(CommentStatus.PUBLISHED, restored.getStatus());
+    }
+
+    private Comment findFirstComment() {
+        entityManager.flush();
+        entityManager.clear();
+        return entityManager.createQuery("select c from Comment c order by c.id", Comment.class)
+                .setMaxResults(1)
+                .getSingleResult();
+    }
+
+    private Comment findComment(Long commentId) {
+        entityManager.flush();
+        entityManager.clear();
+        return entityManager.find(Comment.class, commentId);
     }
 
     private Event makePublishedEvent(User owner, Category category) {
