@@ -10,6 +10,7 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import ru.practicum.category.model.Category;
+import ru.practicum.comment.service.CommentCountService;
 import ru.practicum.event.dto.EventShortDto;
 import ru.practicum.event.model.Event;
 import ru.practicum.event.model.EventState;
@@ -23,6 +24,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -40,6 +42,9 @@ class EventQueryServiceImplTest {
     @Mock
     private EventViewService eventViewService;
 
+    @Mock
+    private CommentCountService commentCountService;
+
     @InjectMocks
     private EventQueryServiceImpl eventQueryService;
 
@@ -52,6 +57,7 @@ class EventQueryServiceImplTest {
         when(eventRepository.findAll(any(Specification.class), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(event)));
         when(eventViewService.getViews(List.of(event))).thenReturn(Map.of(1L, 7L));
+        when(commentCountService.getPublishedCommentsCount(List.of(1L))).thenReturn(Map.of(1L, 3L));
 
         List<EventShortDto> actual = eventQueryService.getPublicEvents(
                 null,
@@ -72,8 +78,41 @@ class EventQueryServiceImplTest {
         assertAll(
                 () -> assertEquals(5L, pageCaptor.getValue().getOffset()),
                 () -> assertEquals(10, pageCaptor.getValue().getPageSize()),
-                () -> assertEquals(7L, actual.get(0).getViews())
+                () -> assertEquals(7L, actual.get(0).getViews()),
+                () -> assertEquals(3L, actual.get(0).getCommentsCount())
         );
+    }
+
+    @Test
+    void getUserEventsShouldReturnPublishedCommentsCount() {
+        Event event = makeEvent();
+        when(eventRepository.findAllByInitiatorId(eq(1L), any(Pageable.class))).thenReturn(List.of(event));
+        when(eventViewService.getViews(List.of(event))).thenReturn(Map.of(1L, 5L));
+        when(commentCountService.getPublishedCommentsCount(List.of(1L))).thenReturn(Map.of(1L, 2L));
+
+        List<EventShortDto> actual = eventQueryService.getUserEvents(1L, 0, 10);
+
+        assertAll(
+                () -> assertEquals(5L, actual.getFirst().getViews()),
+                () -> assertEquals(2L, actual.getFirst().getCommentsCount())
+        );
+        verify(eventLookupService).checkUserExists(1L);
+    }
+
+    @Test
+    void getUserEventShouldReturnPublishedCommentsCount() {
+        Event event = makeEvent();
+        when(eventLookupService.getUserEvent(1L, 1L)).thenReturn(event);
+        when(eventViewService.getViewsByEventIds(List.of(1L))).thenReturn(Map.of(1L, 5L));
+        when(commentCountService.getPublishedCommentsCount(1L)).thenReturn(2L);
+
+        var actual = eventQueryService.getUserEvent(1L, 1L);
+
+        assertAll(
+                () -> assertEquals(5L, actual.getViews()),
+                () -> assertEquals(2L, actual.getCommentsCount())
+        );
+        verify(eventLookupService).checkUserExists(1L);
     }
 
     private Event makeEvent() {
