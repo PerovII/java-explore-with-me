@@ -15,6 +15,7 @@ public class EventShortDto {
     private String annotation;
     private CategoryDto category;
     private Long confirmedRequests;
+    private Long commentsCount;
     private String eventDate;
     private Long id;
     private UserShortDto initiator;

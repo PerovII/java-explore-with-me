@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import ru.practicum.comment.service.CommentCountService;
 import ru.practicum.common.OffsetPageRequest;
 import ru.practicum.compilation.CompilationMapper;
 import ru.practicum.compilation.dto.CompilationDto;
@@ -29,6 +30,7 @@ public class CompilationServiceImpl implements CompilationService {
     private final CompilationRepository compilationRepository;
     private final EventRepository eventRepository;
     private final MainStatsClient statsClient;
+    private final CommentCountService commentCountService;
 
     @Override
     @Transactional
@@ -37,7 +39,11 @@ public class CompilationServiceImpl implements CompilationService {
         compilation.setEvents(getEventsByIds(newCompilationDto.getEvents()));
         Compilation savedCompilation = compilationRepository.save(compilation);
         log.info("Подборка создана: id={}", savedCompilation.getId());
-        return CompilationMapper.toDto(savedCompilation, getViews(savedCompilation));
+        return CompilationMapper.toDto(
+                savedCompilation,
+                getViews(savedCompilation),
+                getCommentsCount(savedCompilation)
+        );
     }
 
     @Override
@@ -64,7 +70,7 @@ public class CompilationServiceImpl implements CompilationService {
             compilation.setEvents(getEventsByIds(request.getEvents()));
         }
         log.info("Подборка обновлена: id={}", compId);
-        return CompilationMapper.toDto(compilation, getViews(compilation));
+        return CompilationMapper.toDto(compilation, getViews(compilation), getCommentsCount(compilation));
     }
 
     @Override
@@ -75,8 +81,9 @@ public class CompilationServiceImpl implements CompilationService {
                 ? compilationRepository.findAll(page).getContent()
                 : compilationRepository.findAllByPinned(pinned, page);
         Map<Long, Long> views = getViews(compilations);
+        Map<Long, Long> commentsCount = getCommentsCount(compilations);
         return compilations.stream()
-                .map(compilation -> CompilationMapper.toDto(compilation, views))
+                .map(compilation -> CompilationMapper.toDto(compilation, views, commentsCount))
                 .toList();
     }
 
@@ -84,7 +91,7 @@ public class CompilationServiceImpl implements CompilationService {
     @Transactional(readOnly = true)
     public CompilationDto getCompilation(Long compId) {
         Compilation compilation = getCompilationEntity(compId);
-        return CompilationMapper.toDto(compilation, getViews(compilation));
+        return CompilationMapper.toDto(compilation, getViews(compilation), getCommentsCount(compilation));
     }
 
     private Compilation getCompilationEntity(Long compId) {
@@ -112,6 +119,20 @@ public class CompilationServiceImpl implements CompilationService {
 
     private Map<Long, Long> getViews(List<Compilation> compilations) {
         return statsClient.getViewsByEventIds(compilations.stream()
+                .flatMap(compilation -> compilation.getEvents().stream())
+                .map(Event::getId)
+                .toList());
+    }
+
+    private Map<Long, Long> getCommentsCount(Compilation compilation) {
+        return commentCountService.getPublishedCommentsCount(compilation.getEvents()
+                .stream()
+                .map(Event::getId)
+                .toList());
+    }
+
+    private Map<Long, Long> getCommentsCount(List<Compilation> compilations) {
+        return commentCountService.getPublishedCommentsCount(compilations.stream()
                 .flatMap(compilation -> compilation.getEvents().stream())
                 .map(Event::getId)
                 .toList());

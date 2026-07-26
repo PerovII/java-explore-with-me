@@ -18,14 +18,20 @@ public class CompilationMapper {
         return compilation;
     }
 
-    public static CompilationDto toDto(Compilation compilation, Map<Long, Long> views) {
+    public static CompilationDto toDto(Compilation compilation,
+                                       Map<Long, Long> views,
+                                       Map<Long, Long> commentsCount) {
         CompilationDto dto = new CompilationDto();
         dto.setId(compilation.getId());
         dto.setTitle(compilation.getTitle());
         dto.setPinned(compilation.getPinned());
         dto.setEvents(compilation.getEvents()
                 .stream()
-                .map(event -> EventMapper.toShortDto(event, views.getOrDefault(event.getId(), 0L)))
+                .map(event -> EventMapper.toShortDto(
+                        event,
+                        views.getOrDefault(event.getId(), 0L),
+                        commentsCount.getOrDefault(event.getId(), 0L)
+                ))
                 .toList());
         return dto;
     }
