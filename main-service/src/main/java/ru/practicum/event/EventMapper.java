@@ -37,11 +37,12 @@ public class EventMapper {
         return event;
     }
 
-    public static EventFullDto toFullDto(Event event, Long views) {
+    public static EventFullDto toFullDto(Event event, Long views, Long commentsCount) {
         return new EventFullDto(
                 event.getAnnotation(),
                 CategoryMapper.toDto(event.getCategory()),
                 event.getConfirmedRequests(),
+                commentsCount,
                 DateTimeUtils.format(event.getCreatedOn()),
                 event.getDescription(),
                 DateTimeUtils.format(event.getEventDate()),
@@ -58,11 +59,12 @@ public class EventMapper {
         );
     }
 
-    public static EventShortDto toShortDto(Event event, Long views) {
+    public static EventShortDto toShortDto(Event event, Long views, Long commentsCount) {
         return new EventShortDto(
                 event.getAnnotation(),
                 CategoryMapper.toDto(event.getCategory()),
                 event.getConfirmedRequests(),
+                commentsCount,
                 DateTimeUtils.format(event.getEventDate()),
                 event.getId(),
                 UserMapper.toShortDto(event.getInitiator()),

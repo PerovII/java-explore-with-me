@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ru.practicum.category.model.Category;
+import ru.practicum.comment.service.CommentCountService;
 import ru.practicum.common.DateTimeUtils;
 import ru.practicum.event.EventMapper;
 import ru.practicum.event.dto.EventFullDto;
@@ -31,6 +32,7 @@ public class EventCommandServiceImpl implements EventCommandService {
     private final EventValidator eventValidator;
     private final EventModerationService eventModerationService;
     private final EventViewService eventViewService;
+    private final CommentCountService commentCountService;
 
     @Override
     @Transactional
@@ -43,8 +45,9 @@ public class EventCommandServiceImpl implements EventCommandService {
         eventModerationService.applyAdminStateAction(event, request.getStateAction());
 
         Map<Long, Long> views = eventViewService.getViewsByEventIds(List.of(event.getId()));
+        Long commentsCount = commentCountService.getPublishedCommentsCount(event.getId());
         log.info("Событие обновлено администратором: id={}", event.getId());
-        return EventMapper.toFullDto(event, views.getOrDefault(event.getId(), 0L));
+        return EventMapper.toFullDto(event, views.getOrDefault(event.getId(), 0L), commentsCount);
     }
 
     @Override
@@ -57,7 +60,7 @@ public class EventCommandServiceImpl implements EventCommandService {
 
         Event event = eventRepository.save(EventMapper.toEntity(newEventDto, category, initiator));
         log.info("Событие создано: id={}, initiator={}", event.getId(), userId);
-        return EventMapper.toFullDto(event, 0L);
+        return EventMapper.toFullDto(event, 0L, 0L);
     }
 
     @Override
@@ -73,8 +76,9 @@ public class EventCommandServiceImpl implements EventCommandService {
         applyUserStateAction(event, request.getStateAction());
 
         Map<Long, Long> views = eventViewService.getViewsByEventIds(List.of(eventId));
+        Long commentsCount = commentCountService.getPublishedCommentsCount(eventId);
         log.info("Событие обновлено пользователем: id={}, user={}", event.getId(), userId);
-        return EventMapper.toFullDto(event, views.getOrDefault(eventId, 0L));
+        return EventMapper.toFullDto(event, views.getOrDefault(eventId, 0L), commentsCount);
     }
 
     private void updateCommonFields(Event event,

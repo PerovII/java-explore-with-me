@@ -1,0 +1,903 @@
+{
+  "info": {
+    "_postman_id": "16b69a58-4107-4ed3-87f3-9d8f2487f69e",
+    "name": "Explore With Me - комментарии",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const baseUrl = pm.collectionVariables.get('baseUrl');",
+          "const setupMode = pm.request.headers.get('X-Setup-Mode');",
+          "const runId = Date.now().toString() + '-' + Math.floor(Math.random() * 100000);",
+          "const date = new Date(Date.now() + 24 * 60 * 60 * 1000);",
+          "const pad = value => String(value).padStart(2, '0');",
+          "const eventDate = date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate())",
+          "    + ' ' + pad(date.getHours()) + ':' + pad(date.getMinutes()) + ':' + pad(date.getSeconds());",
+          "",
+          "pm.collectionVariables.set('runId', runId);",
+          "pm.collectionVariables.set('eventDate', eventDate);",
+          "pm.collectionVariables.set('longComment', 'a'.repeat(2001));",
+          "['ownerId', 'authorId', 'categoryId', 'eventId', 'commentId', 'secondCommentId']",
+          "    .forEach(key => pm.collectionVariables.unset(key));",
+          "",
+          "function send(method, path, body, callback) {",
+          "    const request = {",
+          "        url: baseUrl + path,",
+          "        method: method,",
+          "        header: { 'Content-Type': 'application/json' }",
+          "    };",
+          "    if (body !== undefined) {",
+          "        request.body = { mode: 'raw', raw: JSON.stringify(body) };",
+          "    }",
+          "    pm.sendRequest(request, function (error, response) {",
+          "        if (error) {",
+          "            throw error;",
+          "        }",
+          "        if (response.code < 200 || response.code >= 300) {",
+          "            throw new Error('Ошибка подготовки данных: ' + method + ' ' + path + ', статус ' + response.code);",
+          "        }",
+          "        callback(response);",
+          "    });",
+          "}",
+          "",
+          "function prepareComment(ownerId, authorId, eventId) {",
+          "    send('POST', '/users/' + authorId + '/events/' + eventId + '/comments',",
+          "        { text: 'Исходный комментарий' }, function (commentResponse) {",
+          "            const commentId = commentResponse.json().id;",
+          "            pm.collectionVariables.set('commentId', commentId);",
+          "",
+          "            if (setupMode === 'two-comments') {",
+          "                send('POST', '/users/' + authorId + '/events/' + eventId + '/comments',",
+          "                    { text: 'Более новый комментарий' }, function (secondResponse) {",
+          "                        pm.collectionVariables.set('secondCommentId', secondResponse.json().id);",
+          "                    });",
+          "            } else if (setupMode === 'owner-deleted') {",
+          "                send('DELETE', '/users/' + ownerId + '/events/' + eventId + '/comments/' + commentId,",
+          "                    undefined, function () {});",
+          "            } else if (setupMode === 'admin-deleted') {",
+          "                send('DELETE', '/admin/comments/' + commentId, undefined, function () {});",
+          "            } else if (setupMode === 'author-deleted') {",
+          "                send('DELETE', '/users/' + authorId + '/comments/' + commentId, undefined, function () {});",
+          "            }",
+          "        });",
+          "}",
+          "",
+          "send('POST', '/admin/users',",
+          "    { name: 'Владелец ' + runId, email: 'owner-' + runId + '@mail.ru' }, function (ownerResponse) {",
+          "        const ownerId = ownerResponse.json().id;",
+          "        pm.collectionVariables.set('ownerId', ownerId);",
+          "",
+          "        send('POST', '/admin/users',",
+          "            { name: 'Автор ' + runId, email: 'author-' + runId + '@mail.ru' }, function (authorResponse) {",
+          "                const authorId = authorResponse.json().id;",
+          "                pm.collectionVariables.set('authorId', authorId);",
+          "",
+          "                send('POST', '/admin/categories', { name: 'Комментарии ' + runId }, function (categoryResponse) {",
+          "                    const categoryId = categoryResponse.json().id;",
+          "                    pm.collectionVariables.set('categoryId', categoryId);",
+          "",
+          "                    const event = {",
+          "                        annotation: 'Подробная аннотация тестового события',",
+          "                        category: categoryId,",
+          "                        description: 'Подробное описание события для проверки комментариев',",
+          "                        eventDate: eventDate,",
+          "                        location: { lat: 55.75, lon: 37.61 },",
+          "                        paid: false,",
+          "                        participantLimit: 0,",
+          "                        requestModeration: true,",
+          "                        title: 'Тест комментариев ' + runId",
+          "                    };",
+          "",
+          "                    send('POST', '/users/' + ownerId + '/events', event, function (eventResponse) {",
+          "                        const eventId = eventResponse.json().id;",
+          "                        pm.collectionVariables.set('eventId', eventId);",
+          "",
+          "                        if (setupMode === 'pending-event') {",
+          "                            return;",
+          "                        }",
+          "",
+          "                        send('PATCH', '/admin/events/' + eventId,",
+          "                            { stateAction: 'PUBLISH_EVENT' }, function () {",
+          "                                if (setupMode !== 'event-only') {",
+          "                                    prepareComment(ownerId, authorId, eventId);",
+          "                                }",
+          "                            });",
+          "                    });",
+          "                });",
+          "            });",
+          "    });"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if (pm.response.code !== 204) {",
+          "    pm.test('Ответ содержит данные в формате JSON', function () {",
+          "        pm.response.to.be.withBody;",
+          "        pm.response.to.be.json;",
+          "    });",
+          "}"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "ownerId",
+      "value": ""
+    },
+    {
+      "key": "authorId",
+      "value": ""
+    },
+    {
+      "key": "categoryId",
+      "value": ""
+    },
+    {
+      "key": "eventId",
+      "value": ""
+    },
+    {
+      "key": "commentId",
+      "value": ""
+    },
+    {
+      "key": "secondCommentId",
+      "value": ""
+    },
+    {
+      "key": "longComment",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Добавление комментария",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Комментарий создан и опубликован', function () {",
+              "    pm.expect(pm.response.code).to.equal(201);",
+              "    const body = pm.response.json();",
+              "    pm.expect(body.text).to.equal('Первый комментарий');",
+              "    pm.expect(body.status).to.equal('PUBLISHED');",
+              "    pm.expect(body.author.id).to.equal(Number(pm.collectionVariables.get('authorId')));",
+              "    pm.expect(body.event).to.equal(Number(pm.collectionVariables.get('eventId')));",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Setup-Mode",
+            "value": "event-only"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"text\": \"  Первый комментарий  \"\n}"
+        },
+        "url": "{{baseUrl}}/users/{{authorId}}/events/{{eventId}}/comments"
+      }
+    },
+    {
+      "name": "Комментирование неопубликованного события",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Комментарий к неопубликованному событию отклонён', function () {",
+              "    pm.expect(pm.response.code).to.equal(404);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Setup-Mode",
+            "value": "pending-event"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"text\": \"Комментарий до публикации\"\n}"
+        },
+        "url": "{{baseUrl}}/users/{{authorId}}/events/{{eventId}}/comments"
+      }
+    },
+    {
+      "name": "Получение публичного комментария",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Комментарии возвращаются от новых к старым', function () {",
+              "    pm.expect(pm.response.code).to.equal(200);",
+              "    const body = pm.response.json();",
+              "    pm.expect(body).to.be.an('array').with.lengthOf(2);",
+              "    pm.expect(body[0].id).to.equal(Number(pm.collectionVariables.get('secondCommentId')));",
+              "    pm.expect(body[1].id).to.equal(Number(pm.collectionVariables.get('commentId')));",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-Setup-Mode",
+            "value": "two-comments"
+          }
+        ],
+        "url": "{{baseUrl}}/events/{{eventId}}/comments?from=0&size=10"
+      }
+    },
+    {
+      "name": "Изменение своего комментария",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Автор изменил комментарий', function () {",
+              "    pm.expect(pm.response.code).to.equal(200);",
+              "    const body = pm.response.json();",
+              "    pm.expect(body.text).to.equal('Обновлённый комментарий');",
+              "    pm.expect(body.updatedOn).to.be.a('string');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Setup-Mode",
+            "value": "comment"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"text\": \"Обновлённый комментарий\"\n}"
+        },
+        "url": "{{baseUrl}}/users/{{authorId}}/comments/{{commentId}}"
+      }
+    },
+    {
+      "name": "Изменение чужого комментария",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Изменение чужого комментария отклонено', function () {",
+              "    pm.expect(pm.response.code).to.equal(404);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Setup-Mode",
+            "value": "comment"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"text\": \"Попытка изменить чужой комментарий\"\n}"
+        },
+        "url": "{{baseUrl}}/users/{{ownerId}}/comments/{{commentId}}"
+      }
+    },
+    {
+      "name": "Добавление пустого комментария",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Пустой комментарий отклонён', function () {",
+              "    pm.expect(pm.response.code).to.equal(400);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Setup-Mode",
+            "value": "event-only"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"text\": \"   \"\n}"
+        },
+        "url": "{{baseUrl}}/users/{{authorId}}/events/{{eventId}}/comments"
+      }
+    },
+    {
+      "name": "Добавление комментария длиной больше 2000 символов",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Слишком длинный комментарий отклонён', function () {",
+              "    pm.expect(pm.response.code).to.equal(400);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Setup-Mode",
+            "value": "event-only"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"text\": \"{{longComment}}\"\n}"
+        },
+        "url": "{{baseUrl}}/users/{{authorId}}/events/{{eventId}}/comments"
+      }
+    },
+    {
+      "name": "Получение своих комментариев",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Автор видит свой комментарий', function () {",
+              "    pm.expect(pm.response.code).to.equal(200);",
+              "    const body = pm.response.json();",
+              "    pm.expect(body).to.be.an('array').with.lengthOf(1);",
+              "    pm.expect(body[0].id).to.equal(Number(pm.collectionVariables.get('commentId')));",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-Setup-Mode",
+            "value": "comment"
+          }
+        ],
+        "url": "{{baseUrl}}/users/{{authorId}}/comments?from=0&size=10"
+      }
+    },
+    {
+      "name": "Получение комментариев владельцем события",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Владелец события видит комментарий', function () {",
+              "    pm.expect(pm.response.code).to.equal(200);",
+              "    const body = pm.response.json();",
+              "    pm.expect(body).to.be.an('array').with.lengthOf(1);",
+              "    pm.expect(body[0].id).to.equal(Number(pm.collectionVariables.get('commentId')));",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-Setup-Mode",
+            "value": "comment"
+          }
+        ],
+        "url": "{{baseUrl}}/users/{{ownerId}}/events/{{eventId}}/comments?from=0&size=10"
+      }
+    },
+    {
+      "name": "Удаление комментария владельцем события",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Комментарий удалён владельцем события', function () {",
+              "    pm.expect(pm.response.code).to.equal(204);",
+              "    pm.expect(pm.response.text()).to.equal('');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "X-Setup-Mode",
+            "value": "comment"
+          }
+        ],
+        "url": "{{baseUrl}}/users/{{ownerId}}/events/{{eventId}}/comments/{{commentId}}"
+      }
+    },
+    {
+      "name": "Просмотр комментариев владельцем события",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Удалённый комментарий и его текст сохранены', function () {",
+              "    pm.expect(pm.response.code).to.equal(200);",
+              "    const body = pm.response.json();",
+              "    pm.expect(body).to.be.an('array').with.lengthOf(1);",
+              "    pm.expect(body[0].status).to.equal('DELETED');",
+              "    pm.expect(body[0].deletedBy).to.equal('EVENT_OWNER');",
+              "    pm.expect(body[0].text).to.equal('Исходный комментарий');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-Setup-Mode",
+            "value": "owner-deleted"
+          }
+        ],
+        "url": "{{baseUrl}}/users/{{ownerId}}/events/{{eventId}}/comments?from=0&size=10"
+      }
+    },
+    {
+      "name": "Удалённый комментарий не отображается публично",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Публичная выдача не содержит удалённый комментарий', function () {",
+              "    pm.expect(pm.response.code).to.equal(200);",
+              "    pm.expect(pm.response.json()).to.be.an('array').that.is.empty;",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-Setup-Mode",
+            "value": "owner-deleted"
+          }
+        ],
+        "url": "{{baseUrl}}/events/{{eventId}}/comments?from=0&size=10"
+      }
+    },
+    {
+      "name": "Восстановление удаленного комментария владельцем события",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Комментарий восстановлен владельцем события', function () {",
+              "    pm.expect(pm.response.code).to.equal(200);",
+              "    const body = pm.response.json();",
+              "    pm.expect(body.status).to.equal('PUBLISHED');",
+              "    pm.expect(body.deletedBy).to.equal(null);",
+              "    pm.expect(body.deletedOn).to.equal(null);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "X-Setup-Mode",
+            "value": "owner-deleted"
+          }
+        ],
+        "url": "{{baseUrl}}/users/{{ownerId}}/events/{{eventId}}/comments/{{commentId}}/restore"
+      }
+    },
+    {
+      "name": "Удаление комментария администратором",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Комментарий удалён администратором', function () {",
+              "    pm.expect(pm.response.code).to.equal(204);",
+              "    pm.expect(pm.response.text()).to.equal('');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "X-Setup-Mode",
+            "value": "comment"
+          }
+        ],
+        "url": "{{baseUrl}}/admin/comments/{{commentId}}"
+      }
+    },
+    {
+      "name": "Получение администратором удаленного комментария",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Фильтры возвращают удалённый комментарий', function () {",
+              "    pm.expect(pm.response.code).to.equal(200);",
+              "    const body = pm.response.json();",
+              "    pm.expect(body).to.be.an('array').with.lengthOf(1);",
+              "    pm.expect(body[0].id).to.equal(Number(pm.collectionVariables.get('commentId')));",
+              "    pm.expect(body[0].status).to.equal('DELETED');",
+              "    pm.expect(body[0].deletedBy).to.equal('ADMIN');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-Setup-Mode",
+            "value": "admin-deleted"
+          }
+        ],
+        "url": "{{baseUrl}}/admin/comments?statuses=DELETED&authors={{authorId}}&events={{eventId}}&from=0&size=10"
+      }
+    },
+    {
+      "name": "Восстановление администратором комментария",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Комментарий восстановлен администратором', function () {",
+              "    pm.expect(pm.response.code).to.equal(200);",
+              "    pm.expect(pm.response.json().status).to.equal('PUBLISHED');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "X-Setup-Mode",
+            "value": "admin-deleted"
+          }
+        ],
+        "url": "{{baseUrl}}/admin/comments/{{commentId}}/restore"
+      }
+    },
+    {
+      "name": "Удаление комментария автором",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Автор мягко удалил комментарий', function () {",
+              "    pm.expect(pm.response.code).to.equal(204);",
+              "    pm.expect(pm.response.text()).to.equal('');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "X-Setup-Mode",
+            "value": "comment"
+          }
+        ],
+        "url": "{{baseUrl}}/users/{{authorId}}/comments/{{commentId}}"
+      }
+    },
+    {
+      "name": "Восстановление администратором удаленного автором комментария",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Восстановление авторского удаления запрещено', function () {",
+              "    pm.expect(pm.response.code).to.equal(409);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "X-Setup-Mode",
+            "value": "author-deleted"
+          }
+        ],
+        "url": "{{baseUrl}}/admin/comments/{{commentId}}/restore"
+      }
+    },
+    {
+      "name": "Получение автором удаленного комментария",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Удалённый автором комментарий и его текст сохранены', function () {",
+              "    pm.expect(pm.response.code).to.equal(200);",
+              "    const body = pm.response.json();",
+              "    pm.expect(body).to.be.an('array').with.lengthOf(1);",
+              "    pm.expect(body[0].text).to.equal('Исходный комментарий');",
+              "    pm.expect(body[0].status).to.equal('DELETED');",
+              "    pm.expect(body[0].deletedBy).to.equal('AUTHOR');",
+              "    pm.expect(body[0].deletedOn).to.be.a('string');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-Setup-Mode",
+            "value": "author-deleted"
+          }
+        ],
+        "url": "{{baseUrl}}/users/{{authorId}}/comments?from=0&size=10"
+      }
+    },
+    {
+      "name": "Получение количества комментариев пользователя",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Количество опубликованных комментариев пользователя возвращается', function () {",
+              "    pm.expect(pm.response.code).to.equal(200);",
+              "    const body = pm.response.json();",
+              "    const authorId = Number(pm.collectionVariables.get('authorId'));",
+              "    const author = body.find(user => user.id === authorId);",
+              "    pm.expect(author).to.exist;",
+              "    pm.expect(author.commentsCount).to.equal(1);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-Setup-Mode",
+            "value": "comment"
+          }
+        ],
+        "url": "{{baseUrl}}/admin/users?ids={{authorId}}&from=0&size=10"
+      }
+    },
+    {
+      "name": "Удаленный комментарий не учитывается у пользователя",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Удалённый комментарий не входит в количество комментариев пользователя', function () {",
+              "    pm.expect(pm.response.code).to.equal(200);",
+              "    const body = pm.response.json();",
+              "    const authorId = Number(pm.collectionVariables.get('authorId'));",
+              "    const author = body.find(user => user.id === authorId);",
+              "    pm.expect(author).to.exist;",
+              "    pm.expect(author.commentsCount).to.equal(0);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-Setup-Mode",
+            "value": "author-deleted"
+          }
+        ],
+        "url": "{{baseUrl}}/admin/users?ids={{authorId}}&from=0&size=10"
+      }
+    },
+    {
+      "name": "Получение количества комментариев в событиях пользователя",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Количество комментариев возвращается в списке событий пользователя', function () {",
+              "    pm.expect(pm.response.code).to.equal(200);",
+              "    const body = pm.response.json();",
+              "    const eventId = Number(pm.collectionVariables.get('eventId'));",
+              "    const event = body.find(item => item.id === eventId);",
+              "    pm.expect(event).to.exist;",
+              "    pm.expect(event.commentsCount).to.equal(1);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-Setup-Mode",
+            "value": "comment"
+          }
+        ],
+        "url": "{{baseUrl}}/users/{{ownerId}}/events?from=0&size=10"
+      }
+    },
+    {
+      "name": "Получение количества комментариев в событии пользователя",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Количество комментариев возвращается в событии пользователя', function () {",
+              "    pm.expect(pm.response.code).to.equal(200);",
+              "    const body = pm.response.json();",
+              "    pm.expect(body.id).to.equal(Number(pm.collectionVariables.get('eventId')));",
+              "    pm.expect(body.commentsCount).to.equal(1);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-Setup-Mode",
+            "value": "comment"
+          }
+        ],
+        "url": "{{baseUrl}}/users/{{ownerId}}/events/{{eventId}}"
+      }
+    },
+    {
+      "name": "Удаленный комментарий не учитывается в событии пользователя",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Удалённый комментарий не входит в количество комментариев события', function () {",
+              "    pm.expect(pm.response.code).to.equal(200);",
+              "    const body = pm.response.json();",
+              "    pm.expect(body.id).to.equal(Number(pm.collectionVariables.get('eventId')));",
+              "    pm.expect(body.commentsCount).to.equal(0);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-Setup-Mode",
+            "value": "owner-deleted"
+          }
+        ],
+        "url": "{{baseUrl}}/users/{{ownerId}}/events/{{eventId}}"
+      }
+    }
+  ]
+}

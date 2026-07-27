@@ -33,7 +33,7 @@ class AdminUserControllerTest {
     @Test
     void addUserShouldReturnCreatedUser() throws Exception {
         when(userService.addUser(any(NewUserRequest.class)))
-                .thenReturn(new UserDto(1L, "Ivan", "ivan@mail.ru"));
+                .thenReturn(new UserDto(1L, "Ivan", "ivan@mail.ru", 0L));
 
         mockMvc.perform(post("/admin/users")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -41,7 +41,8 @@ class AdminUserControllerTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").value(1))
                 .andExpect(jsonPath("$.name").value("Ivan"))
-                .andExpect(jsonPath("$.email").value("ivan@mail.ru"));
+                .andExpect(jsonPath("$.email").value("ivan@mail.ru"))
+                .andExpect(jsonPath("$.commentsCount").value(0));
     }
 
     @Test
@@ -55,14 +56,15 @@ class AdminUserControllerTest {
     @Test
     void getUsersShouldPassPaginationToService() throws Exception {
         when(userService.getUsers(List.of(1L, 2L), 5, 20))
-                .thenReturn(List.of(new UserDto(1L, "Ivan", "ivan@mail.ru")));
+                .thenReturn(List.of(new UserDto(1L, "Ivan", "ivan@mail.ru", 4L)));
 
         mockMvc.perform(get("/admin/users")
                         .param("ids", "1", "2")
                         .param("from", "5")
-                        .param("size", "20"))
+                .param("size", "20"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].id").value(1));
+                .andExpect(jsonPath("$[0].id").value(1))
+                .andExpect(jsonPath("$[0].commentsCount").value(4));
 
         verify(userService).getUsers(eq(List.of(1L, 2L)), eq(5), eq(20));
     }

@@ -5,6 +5,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import ru.practicum.comment.service.CommentCountService;
 import ru.practicum.common.DateTimeUtils;
 import ru.practicum.common.OffsetPageRequest;
 import ru.practicum.event.EventMapper;
@@ -30,6 +31,7 @@ public class EventQueryServiceImpl implements EventQueryService {
     private final EventLookupService eventLookupService;
     private final EventValidator eventValidator;
     private final EventViewService eventViewService;
+    private final CommentCountService commentCountService;
 
     @Override
     @Transactional(readOnly = true)
@@ -55,8 +57,13 @@ public class EventQueryServiceImpl implements EventQueryService {
                 new OffsetPageRequest(from, size, Sort.by("id").ascending())
         ).getContent();
         Map<Long, Long> views = eventViewService.getViews(events);
+        Map<Long, Long> commentsCount = getCommentsCount(events);
         return events.stream()
-                .map(event -> EventMapper.toFullDto(event, views.getOrDefault(event.getId(), 0L)))
+                .map(event -> EventMapper.toFullDto(
+                        event,
+                        views.getOrDefault(event.getId(), 0L),
+                        commentsCount.getOrDefault(event.getId(), 0L)
+                ))
                 .toList();
     }
 
@@ -99,8 +106,13 @@ public class EventQueryServiceImpl implements EventQueryService {
                 new OffsetPageRequest(from, size, Sort.by("eventDate").ascending())
         ).getContent();
         Map<Long, Long> views = eventViewService.getViews(events);
+        Map<Long, Long> commentsCount = getCommentsCount(events);
         return events.stream()
-                .map(event -> EventMapper.toShortDto(event, views.getOrDefault(event.getId(), 0L)))
+                .map(event -> EventMapper.toShortDto(
+                        event,
+                        views.getOrDefault(event.getId(), 0L),
+                        commentsCount.getOrDefault(event.getId(), 0L)
+                ))
                 .toList();
     }
 
@@ -110,7 +122,8 @@ public class EventQueryServiceImpl implements EventQueryService {
         eventViewService.saveHit(uri, ip);
         Event event = eventLookupService.getPublishedEvent(eventId);
         Map<Long, Long> views = eventViewService.getViewsByEventIds(List.of(eventId));
-        return EventMapper.toFullDto(event, views.getOrDefault(eventId, 0L));
+        Long commentsCount = commentCountService.getPublishedCommentsCount(eventId);
+        return EventMapper.toFullDto(event, views.getOrDefault(eventId, 0L), commentsCount);
     }
 
     @Override
@@ -122,8 +135,13 @@ public class EventQueryServiceImpl implements EventQueryService {
                 new OffsetPageRequest(from, size, Sort.by("id").ascending())
         );
         Map<Long, Long> views = eventViewService.getViews(events);
+        Map<Long, Long> commentsCount = getCommentsCount(events);
         return events.stream()
-                .map(event -> EventMapper.toShortDto(event, views.getOrDefault(event.getId(), 0L)))
+                .map(event -> EventMapper.toShortDto(
+                        event,
+                        views.getOrDefault(event.getId(), 0L),
+                        commentsCount.getOrDefault(event.getId(), 0L)
+                ))
                 .toList();
     }
 
@@ -133,7 +151,8 @@ public class EventQueryServiceImpl implements EventQueryService {
         eventLookupService.checkUserExists(userId);
         Event event = eventLookupService.getUserEvent(userId, eventId);
         Map<Long, Long> views = eventViewService.getViewsByEventIds(List.of(eventId));
-        return EventMapper.toFullDto(event, views.getOrDefault(eventId, 0L));
+        Long commentsCount = commentCountService.getPublishedCommentsCount(eventId);
+        return EventMapper.toFullDto(event, views.getOrDefault(eventId, 0L), commentsCount);
     }
 
     private List<EventShortDto> getPublicEventsSortedByViews(Specification<Event> specification, int from, int size) {
@@ -156,9 +175,20 @@ public class EventQueryServiceImpl implements EventQueryService {
             events.addAll(eventsWithoutViews);
         }
 
+        Map<Long, Long> commentsCount = getCommentsCount(events);
         return events.stream()
-                .map(event -> EventMapper.toShortDto(event, views.getOrDefault(event.getId(), 0L)))
+                .map(event -> EventMapper.toShortDto(
+                        event,
+                        views.getOrDefault(event.getId(), 0L),
+                        commentsCount.getOrDefault(event.getId(), 0L)
+                ))
                 .toList();
+    }
+
+    private Map<Long, Long> getCommentsCount(List<Event> events) {
+        return commentCountService.getPublishedCommentsCount(events.stream()
+                .map(Event::getId)
+                .toList());
     }
 
     private List<Event> getViewedEventsPage(Specification<Event> specification, List<Long> viewedEventIds, int limit) {

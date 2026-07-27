@@ -7,6 +7,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import ru.practicum.category.model.Category;
+import ru.practicum.comment.service.CommentCountService;
 import ru.practicum.common.DateTimeUtils;
 import ru.practicum.event.dto.AdminEventStateAction;
 import ru.practicum.event.dto.EventFullDto;
@@ -44,6 +45,9 @@ class EventCommandServiceImplTest {
 
     @Mock
     private EventViewService eventViewService;
+
+    @Mock
+    private CommentCountService commentCountService;
 
     @InjectMocks
     private EventCommandServiceImpl eventCommandService;
@@ -96,11 +100,15 @@ class EventCommandServiceImplTest {
 
         when(eventLookupService.getEvent(1L)).thenReturn(event);
         when(eventViewService.getViewsByEventIds(List.of(1L))).thenReturn(Map.of(1L, 5L));
+        when(commentCountService.getPublishedCommentsCount(1L)).thenReturn(2L);
 
         EventFullDto actual = eventCommandService.updateEventByAdmin(1L, request);
 
         verify(eventModerationService).applyAdminStateAction(event, AdminEventStateAction.PUBLISH_EVENT);
-        assertEquals(5L, actual.getViews());
+        assertAll(
+                () -> assertEquals(5L, actual.getViews()),
+                () -> assertEquals(2L, actual.getCommentsCount())
+        );
     }
 
     private Event makeEvent() {

@@ -16,8 +16,8 @@ public class UserMapper {
         return user;
     }
 
-    public static UserDto toDto(User user) {
-        return new UserDto(user.getId(), user.getName(), user.getEmail());
+    public static UserDto toDto(User user, Long commentsCount) {
+        return new UserDto(user.getId(), user.getName(), user.getEmail(), commentsCount);
     }
 
     public static UserShortDto toShortDto(User user) {
